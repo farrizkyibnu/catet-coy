@@ -204,6 +204,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:36px}
 .or{display:flex;align-items:center;gap:12px;margin:16px 0 -4px;color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.02em}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 
+.tm{font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums}
+.inp input[type=time]{font-variant-numeric:tabular-nums;color-scheme:dark}
+
 /* toast */
 #toast{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;justify-content:center;pointer-events:none;padding:0 16px}
 .toast{pointer-events:auto;display:flex;align-items:center;gap:12px;background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;font-size:14px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:itemIn .3s var(--ease);max-width:100%}
@@ -261,8 +264,13 @@ function rp(n){n=Math.round(n)||0;return (n<0?'\u2212':'')+'Rp\u00A0'+grp(n)}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function pad(n){return n<10?'0'+n:''+n}
 function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
+var HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+function hari(t){return HARI[new Date(t).getDay()]}
+function dm(t){var d=new Date(t);return d.getDate()+' '+MON[d.getMonth()]}
+function sameDay(a,b){return new Date(a).toDateString()===new Date(b).toDateString()}
 function dmy(t){var d=new Date(t);return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()}
 function dur(a,b){var m=Math.max(0,Math.round((b-a)/60000));var h=Math.floor(m/60);return h?h+'j '+pad(m%60)+'m':m+' menit'}
+function dutyLine(ss){return hari(ss.startedAt)+', '+dm(ss.startedAt)+' \u00B7 mulai '+hm(ss.startedAt)+' \u00B7 '+dur(ss.startedAt,Date.now())}
 function vib(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -287,9 +295,9 @@ var ui={tab:'home',detail:false,newId:null,hist:null};
 /* ---------- calculation ---------- */
 /* Setoran pemilik mobil: persen atau nominal tetap, dipotong dari laba bersih sebelum dibagi.
    Sesi lama (tanpa carMode) tidak kena potongan. */
-function carFee(net,set){
+function carFee(net,set,tips){
   if(set.carMode==='fix')return Math.max(0,Math.round(set.carFix||0));
-  if(set.carMode==='pct')return Math.max(0,Math.round(net*(set.carPct||0)/100));
+  if(set.carMode==='pct')return Math.max(0,Math.round(Math.max(0,net-(tips||0))*(set.carPct||0)/100)); /* tip tidak ikut dipersenkan */
   return 0;
 }
 function calc(entries,set){
@@ -305,12 +313,12 @@ function calc(entries,set){
     }
   });
   var tips=recvTotal-argo;
-  var net=recvTotal-comm-opex,car=carFee(net,set),after=net-car;
+  var net=recvTotal-comm-opex,car=carFee(net,set,tips),after=net-car;
   var wallet=topup+walletNoncash-cashComm;
-  var holdO=cashIn+wallet-topup-opex;
+  var holdO=cashIn+wallet-topup-opex,cashHand=cashIn-topup-opex;
   var shO=Math.round(after*set.ownerShare/100),shP=after-shO;
   var d=0-shP; /* semua cash dipegang pemilik: d>0 teman transfer ke pemilik, d<0 pemilik transfer ke teman */
-  return {orders:orders,argo:argo,tips:tips,gross:recvTotal,comm:comm,opex:opex,topup:topup,net:net,car:car,after:after,wallet:wallet,cash:cashIn,holdO:holdO,shO:shO,shP:shP,d:d};
+  return {orders:orders,argo:argo,tips:tips,gross:recvTotal,comm:comm,opex:opex,topup:topup,net:net,car:car,after:after,wallet:wallet,cash:cashIn,holdO:holdO,cashHand:cashHand,shO:shO,shP:shP,d:d};
 }
 
 /* ---------- number animation ---------- */
@@ -330,19 +338,20 @@ function nm(who){return esc(who==='owner'?S.settings.owner:S.settings.partner)}
 function entryRow(e,ro,leaving){
   var cls='item'+(ui.newId===e.id?' enter':'');
   var icon,title,sub,amt,wrap='';
+  var tl='<b class="tm">'+((ro||!sameDay(e.at,Date.now()))?dm(e.at)+', ':'')+hm(e.at)+'</b>';
   if(e.kind==='order'){
     var r=e.received!=null?e.received:e.fare,tip=r-e.fare;
     icon='<div class="ico o">'+ic('truck')+'</div>';
     title='Order '+(e.pay==='cash'?'cash':'non-cash');
-    sub=hm(e.at)+' \u00B7 argo '+grp(e.fare)+(tip>0?' \u00B7 tip '+grp(tip):'')+' \u00B7 potongan '+grp(e.commission)+(e.note?' \u00B7 '+esc(e.note):'');
+    sub=tl+' \u00B7 argo '+grp(e.fare)+(tip>0?' \u00B7 tip '+grp(tip):'')+' \u00B7 potongan '+grp(e.commission)+(e.note?' \u00B7 '+esc(e.note):'');
     amt='<div class="amt num">'+rp(r)+'<small>diterima</small></div>';
     wrap=' wrap';
   }else{
-    var T={fuel:['fire','Bensin'],toll:['ticket','Toll'],parking:['pin','Parkir'],topup:['wallet','Top up wallet'],other:['dots','Biaya lain']}[e.type];
+    var T={fuel:['fire','Bensin'],toll:['ticket','Toll'],parking:['pin','Parkir'],topup:['wallet','Top up'],other:['dots','Biaya lain']}[e.type];
     icon='<div class="ico">'+ic(T[0])+'</div>';
-    title=T[1];
-    sub=hm(e.at)+' \u00B7 ditalangi '+esc(S.settings.owner)+(e.note?' \u00B7 '+esc(e.note):'');
-    amt='<div class="amt num '+(e.type==='topup'?'':'neg')+'">'+(e.type==='topup'?'':'\u2212')+rp(e.amount).replace('\u2212','')+'<small>'+(e.type==='topup'?'masuk wallet':'biaya')+'</small></div>';
+    title=T[1];wrap=' wrap';
+    sub=tl+' \u00B7 ditalangi '+esc(S.settings.owner)+(e.note?' \u00B7 '+esc(e.note):'');
+    amt='<div class="amt num neg">\u2212'+rp(e.amount).replace('\u2212','')+'<small>'+(e.type==='topup'?'dana standby':'biaya')+'</small></div>';
   }
   var acts=ro?'':'<div class="acts"><button class="ibtn rip" data-act="edit" data-id="'+e.id+'" aria-label="Ubah">'+ic('edit','sm')+'</button><button class="ibtn bad rip" data-act="del" data-id="'+e.id+'" aria-label="Hapus">'+ic('trash','sm')+'</button></div>';
   return '<div class="'+cls+'" data-row="'+e.id+'">'+icon+'<div class="mid"><div class="tt">'+title+'</div><div class="ss'+wrap+'">'+sub+'</div></div>'+amt+acts+'</div>';
@@ -361,7 +370,7 @@ function summaryCard(entries,set,key,live){
 }
 function settleCard(c,set,key,showDetail){
   var o=esc(set.owner),p=esc(set.partner),h='<div class="card"><div class="row sp"><b style="font-size:16px">Bagi hasil</b><span class="muted small">'+c.orders+' trip</span></div>';
-  var cn=esc(set.carName||'Bokap'),carLbl=set.carMode==='fix'?'nominal':(set.carPct||0)+'%';
+  var cn=esc(set.carName||'Bokap'),carLbl=set.carMode==='fix'?'nominal':(set.carPct||0)+'%'+(c.tips>0?', di luar tip':'');
   h+='<dl style="margin-top:8px">'+(c.car>0?'<div class="r"><dt>Setoran '+cn+' ('+carLbl+')</dt><dd class="neg">'+num(key+'sk',-c.car)+'</dd></div><div class="r"><dt>Sisa dibagi</dt><dd>'+num(key+'sa',c.after)+'</dd></div>':'')+'<div class="r"><dt>'+o+' ('+set.ownerShare+'%)</dt><dd>'+num(key+'so',c.shO)+'</dd></div><div class="r"><dt>'+p+' ('+(100-set.ownerShare)+'%)</dt><dd>'+num(key+'sp',c.shP)+'</dd></div></dl>';
   if(Math.abs(c.d)<1)h+='<div class="result ok">'+ic('check')+'<span>Sudah pas. Tidak ada yang perlu transfer.</span></div>';
   else if(c.d>0)h+='<div class="result">'+ic('arrows')+'<span>'+p+' transfer ke '+o+' sebesar <span class="num">'+rp(c.d)+'</span></span></div>';
@@ -369,7 +378,7 @@ function settleCard(c,set,key,showDetail){
   if(c.car>0)h+='<div class="result">'+ic('arrows')+'<span>'+o+' setor ke '+cn+' sebesar <span class="num">'+rp(c.car)+'</span></span></div>';
   if(showDetail!==null){
     h+='<button class="link rip" data-act="detail">'+(showDetail?'Tutup rincian':'Lihat rincian')+'</button>';
-    if(showDetail){h+='<dl><div class="r"><dt>Cash diterima</dt><dd class="num">'+rp(c.cash)+'</dd></div><div class="r"><dt>Top up wallet</dt><dd class="num">'+rp(c.topup)+'</dd></div><div class="r"><dt>Biaya ditalangi '+o+'</dt><dd class="num">'+rp(c.opex)+'</dd></div><div class="r"><dt>Uang di tangan '+o+'</dt><dd class="num">'+rp(c.holdO)+'</dd></div></dl><p class="hint">Dihitung dengan anggapan semua cash dan akun aplikasi dipegang '+o+'. Tip ikut dibagi.</p>'}
+    if(showDetail){h+='<dl><div class="r"><dt>Cash diterima</dt><dd class="num">'+rp(c.cash)+'</dd></div><div class="r"><dt>Top up (dana standby)</dt><dd class="num neg">'+(c.topup>0?'\u2212':'')+rp(c.topup)+'</dd></div><div class="r"><dt>Biaya ditalangi '+o+'</dt><dd class="num">'+rp(c.opex)+'</dd></div><div class="r"><dt>Uang tunai di tangan '+o+'</dt><dd class="num">'+rp(c.cashHand)+'</dd></div><div class="r"><dt>Saldo wallet sesi ini</dt><dd class="num">'+rp(c.wallet)+'</dd></div></dl><p class="hint">Top up mengurangi uang tunai, bukan laba bersih, karena potongan tiap trip sudah dihitung. Dihitung dengan anggapan semua cash dan akun aplikasi dipegang '+o+'. Tip ikut dibagi, tapi tidak ikut setoran '+cn+'.</p>'}
   }
   return h+'</div>';
 }
@@ -380,7 +389,7 @@ function viewHome(){
   }
   var ss=S.session,es=ss.entries.slice().sort(function(a,b){return b.at-a.at});
   var sm=summaryCard(ss.entries,S.settings,'h');
-  var h='<div class="view"><div class="card duty"><div><div class="t"><span class="pulse"></span>On Duty</div><div class="muted small" id="dutyTime">Mulai '+hm(ss.startedAt)+' \u00B7 '+dur(ss.startedAt,Date.now())+'</div></div><button class="btn sec rip" data-act="rest">'+ic('moon','sm')+'Istirahat</button></div>';
+  var h='<div class="view"><div class="card duty"><div><div class="t"><span class="pulse"></span>On Duty</div><div class="muted small" id="dutyTime">'+dutyLine(ss)+'</div></div><button class="btn sec rip" data-act="rest">'+ic('moon','sm')+'Istirahat</button></div>';
   h+=sm.html;
   if(ss.entries.length)h+=settleCard(sm.c,S.settings,'h',ui.detail);
   h+='<h2>Catatan sesi ini</h2>';
@@ -413,7 +422,7 @@ function carCard(){
   var h='<div class="card"><b style="font-size:16px">Setoran pemilik mobil</b>'+
   '<div class="field"><label for="s-car">Nama pemilik mobil</label><div class="inp"><input class="txt" id="s-car" data-set="carName" value="'+esc(s.carName)+'" maxlength="20" autocomplete="off"></div></div>'+
   '<div class="field"><div class="lab">Cara hitung</div><div class="seg" role="group" aria-label="Cara hitung setoran"><button class="rip" data-act="carmode" data-v="pct" aria-pressed="'+(cm==='pct')+'">Persen</button><button class="rip" data-act="carmode" data-v="fix" aria-pressed="'+(cm==='fix')+'">Nominal</button></div></div>';
-  if(cm==='pct')h+='<div class="field"><div class="row sp"><label for="s-carpct" style="font-weight:600">Persentase</label><span class="muted small num" id="carv">'+(s.carPct||0)+'%</span></div><input type="range" id="s-carpct" data-set="carPct" min="0" max="50" step="1" value="'+(s.carPct||0)+'"><p class="hint">Diambil dari laba bersih, setelah komisi dan biaya, sebelum dibagi. Geser ke 0% kalau tidak ada setoran.</p></div>';
+  if(cm==='pct')h+='<div class="field"><div class="row sp"><label for="s-carpct" style="font-weight:600">Persentase</label><span class="muted small num" id="carv">'+(s.carPct||0)+'%</span></div><input type="range" id="s-carpct" data-set="carPct" min="0" max="50" step="1" value="'+(s.carPct||0)+'"><p class="hint">Diambil dari laba bersih setelah komisi dan biaya, di luar tip. Geser ke 0% kalau tidak ada setoran.</p></div>';
   else h+='<div class="field"><label for="s-carfix">Nominal setoran per sesi</label><div class="inp"><span>Rp</span><input id="s-carfix" data-setmoney="carFix" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(s.carFix?grp(s.carFix):'')+'"></div><p class="hint">Dipotong tetap dari laba bersih tiap sesi On Duty. Kosongkan kalau tidak ada setoran.</p></div>';
   return h+'</div>';
 }
@@ -524,8 +533,9 @@ function sheetDraw(){
     h+='<div class="field"><label for="f-comm">Potongan aplikasi</label><div class="inp" id="w-comm"><span>Rp</span><input id="f-comm" data-money="comm" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(F.comm?grp(F.comm):'')+'"></div><div id="e-comm"></div><p class="hint">Isi persis seperti yang dipotong di aplikasi.</p></div>';
   }else{
     h+='<div class="field"><div class="lab">Jenis</div><div class="chips">'+[['fuel','Bensin','fire'],['toll','Toll','ticket'],['parking','Parkir','pin'],['topup','Top up','wallet'],['other','Lainnya','dots']].map(function(t){return '<button class="chip rip" data-act="ftype" data-v="'+t[0]+'" aria-pressed="'+(F.type===t[0])+'">'+ic(t[2],'sm')+t[1]+'</button>'}).join('')+'</div></div>';
-    h+='<div class="field"><label for="f-amt">Jumlah</label><div class="inp" id="w-amt"><span>Rp</span><input id="f-amt" data-money="amount" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(F.amount?grp(F.amount):'')+'" data-focus></div><div id="e-amt"></div><p class="hint">'+(F.type==='topup'?'Dibayar '+o+', masuk ke saldo wallet. Tidak dihitung sebagai biaya.':'Ditalangi '+o+', dikurangi dari laba sebelum dibagi.'+(F.type==='toll'?' Kalau toll diganti customer, tambahkan juga ke Total dibayar di trip.':''))+'</p></div>';
+    h+='<div class="field"><label for="f-amt">Jumlah</label><div class="inp" id="w-amt"><span>Rp</span><input id="f-amt" data-money="amount" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(F.amount?grp(F.amount):'')+'" data-focus></div><div id="e-amt"></div><p class="hint">'+(F.type==='topup'?'Dibayar '+o+' sebagai dana standby potongan aplikasi. Mengurangi uang tunai, bukan laba bersih, karena potongan tiap trip sudah dihitung.':'Ditalangi '+o+', dikurangi dari laba sebelum dibagi.'+(F.type==='toll'?' Kalau toll diganti customer, tambahkan juga ke Total dibayar di trip.':''))+'</p></div>';
   }
+  h+='<div class="field"><label for="f-time">Waktu</label><div class="inp"><input type="time" id="f-time" data-ftime value="'+(F.time||hm(F.at||Date.now()))+'"></div><p class="hint">'+(F.editing?'Ubah kalau jamnya salah.':'Otomatis jam sekarang. Ubah kalau telat mencatat.')+'</p></div>';
   h+='<div class="field"><label for="f-note">Catatan (opsional)</label><div class="inp"><input class="txt" id="f-note" data-fnote autocomplete="off" maxlength="60" placeholder="'+(F.kind==='order'?'Rute atau nama customer':'Keterangan')+'" value="'+esc(F.note)+'"></div></div>';
   h+='<div class="field"><button class="btn pri block rip" data-act="fsave">'+ic('check')+(F.editing?'Simpan perubahan':'Simpan')+'</button></div></div>';
   var redraw=!!document.getElementById('sh');
@@ -539,6 +549,12 @@ function fieldErr(id,msg){
   if(e)e.innerHTML='<p class="errtxt" role="alert">'+msg+'</p>';
   vib(40);
 }
+function entryAt(){
+  if(!F.timeTouched||!/^\d{1,2}:\d{2}$/.test(F.time||''))return F.at||Date.now();
+  var p=F.time.split(':'),d=new Date(F.at||Date.now());d.setHours(+p[0],+p[1],0,0);
+  if(!F.editing&&d.getTime()>Date.now()+60000)d.setDate(d.getDate()-1); /* jam yang belum terjadi hari ini = kemarin */
+  return d.getTime();
+}
 function fsave(){
   var note=(document.getElementById('f-note')||{}).value||'';F.note=note.trim();
   var s=S.settings,ss=S.session;if(!ss)return;
@@ -548,11 +564,11 @@ function fsave(){
     var r=F.recv||F.fare;
     if(r<F.fare)return fieldErr('recv','Total dibayar tidak boleh lebih kecil dari argo.');
     if(F.comm<0||F.comm>F.fare)return fieldErr('comm','Potongan tidak boleh lebih besar dari argo.');
-    en={id:F.id||uid(),kind:'order',fare:F.fare,received:r,pay:F.pay,commission:F.comm,note:F.note,at:F.at||Date.now()};
+    en={id:F.id||uid(),kind:'order',fare:F.fare,received:r,pay:F.pay,commission:F.comm,note:F.note,at:entryAt()};
     s.lastPay=F.pay;
   }else{
     if(!(F.amount>0))return fieldErr('amt','Isi jumlahnya dulu.');
-    en={id:F.id||uid(),kind:'expense',type:F.type,amount:F.amount,note:F.note,at:F.at||Date.now()};
+    en={id:F.id||uid(),kind:'expense',type:F.type,amount:F.amount,note:F.note,at:entryAt()};
   }
   if(F.editing){ss.entries=ss.entries.map(function(x){return x.id===en.id?en:x})}
   else{ss.entries.push(en);ui.newId=en.id}
@@ -577,9 +593,10 @@ function restore(id,quiet){
   S.session.entries.push(t.entry);ui.newId=t.entry.id;save();render();
   if(!quiet)toast('Dipulihkan ke sesi ini');else toast('Dikembalikan');
 }
-function summaryText(entries,set,start){
+function summaryText(entries,set,start,end){
   var c=calc(entries,set),o=set.owner,p=set.partner,cn=set.carName||'Bokap';
-  var t='Ringkasan angkut '+dmy(start)+'\nTrip: '+c.orders+'\nArgo: '+rp(c.argo)+'\nTip: '+rp(c.tips)+'\nPotongan aplikasi: '+rp(-c.comm)+'\nBiaya operasional: '+rp(-c.opex)+'\nLaba bersih: '+rp(c.net)+(c.car>0?'\nSetoran '+cn+': '+rp(-c.car)+'\nSisa dibagi: '+rp(c.after):'')+'\n\nBagi hasil\n'+o+' '+set.ownerShare+'%: '+rp(c.shO)+'\n'+p+' '+(100-set.ownerShare)+'%: '+rp(c.shP)+'\n\n';
+  end=end||Date.now();entries.forEach(function(e){if(e.at<start)start=e.at});var carNote=set.carMode==='pct'&&c.tips>0?' (di luar tip)':'';
+  var t='Ringkasan angkut '+hari(start)+', '+dmy(start)+'\nJam: '+hm(start)+'\u2013'+hm(end)+' ('+dur(start,end)+')\nTrip: '+c.orders+'\nArgo: '+rp(c.argo)+'\nTip: '+rp(c.tips)+'\nPotongan aplikasi: '+rp(-c.comm)+'\nBiaya operasional: '+rp(-c.opex)+'\nLaba bersih: '+rp(c.net)+(c.car>0?'\nSetoran '+cn+carNote+': '+rp(-c.car)+'\nSisa dibagi: '+rp(c.after):'')+'\n\nBagi hasil\n'+o+' '+set.ownerShare+'%: '+rp(c.shO)+'\n'+p+' '+(100-set.ownerShare)+'%: '+rp(c.shP)+'\n\n';
   t+=Math.abs(c.d)<1?'Sudah pas, tidak ada transfer.':(c.d>0?p+' transfer ke '+o+' '+rp(c.d):o+' transfer ke '+p+' '+rp(-c.d));
   if(c.car>0)t+='\n'+o+' setor ke '+cn+' '+rp(c.car);
   return t;
@@ -595,7 +612,7 @@ function copyText(t,msg,ttl){
 function openHist(id){
   var s=S.history.filter(function(x){return x.id===id})[0];if(!s)return;
   var sm=summaryCard(s.entries,s.settings,'d'),es=s.entries.slice().sort(function(a,b){return b.at-a.at});
-  var h='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="grab"></div><div class="row sp"><h3 id="sh">'+dmy(s.startedAt)+' \u00B7 '+dur(s.startedAt,s.endedAt)+'</h3><button class="ibtn rip" data-act="close" aria-label="Tutup" data-focus>'+ic('x')+'</button></div><div style="margin-top:12px">'+sm.html+settleCard(sm.c,s.settings,'d',null)+'<div class="list" style="margin-bottom:16px">'+es.map(function(e){return entryRow(e,true)}).join('')+'</div><div class="chips"><button class="btn sec rip" data-act="copyh" data-id="'+id+'">'+ic('copy','sm')+'Salin ringkasan</button><button class="btn dng rip" data-act="delh" data-id="'+id+'">'+ic('trash','sm')+'Hapus sesi</button></div></div></div>';
+  var h='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="grab"></div><div class="row sp"><h3 id="sh">'+hari(s.startedAt)+', '+dmy(s.startedAt)+'</h3><button class="ibtn rip" data-act="close" aria-label="Tutup" data-focus>'+ic('x')+'</button></div><div class="muted small" style="margin-top:2px">'+hm(s.startedAt)+'\u2013'+hm(s.endedAt)+' \u00B7 '+dur(s.startedAt,s.endedAt)+'</div><div style="margin-top:12px">'+sm.html+settleCard(sm.c,s.settings,'d',null)+'<div class="list" style="margin-bottom:16px">'+es.map(function(e){return entryRow(e,true)}).join('')+'</div><div class="chips"><button class="btn sec rip" data-act="copyh" data-id="'+id+'">'+ic('copy','sm')+'Salin ringkasan</button><button class="btn dng rip" data-act="delh" data-id="'+id+'">'+ic('trash','sm')+'Hapus sesi</button></div></div></div>';
   openLayer(h,false);animateNums();
 }
 
@@ -640,7 +657,7 @@ function loadTess(){
   if(window.Tesseract)return Promise.resolve();
   if(tessLoad)return tessLoad;
   tessLoad=new Promise(function(res,rej){
-    var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    var sc=document.createElement('script');sc.src='ocr/tesseract.min.js';
     sc.onload=res;sc.onerror=function(){tessLoad=null;rej(new Error('load'))};document.head.appendChild(sc);
   });
   return tessLoad;
@@ -663,24 +680,34 @@ function prep(file){return new Promise(function(res,rej){
   im.onerror=function(){URL.revokeObjectURL(u);rej(new Error('img'))};
   im.src=u;
 })}
+function withTimeout(p,ms,tag){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(tag))},ms);p.then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
+function errCode(e){return String(e&&e.message||e||'unknown').replace(/\s+/g,' ').slice(0,60)}
+function scanFail(msg){scanUI={st:'err',pct:0,msg:msg};paintScan()}
 function scanShot(file){
-  if(scanBusy)return;scanBusy=true;var wk=null,url=null;
+  if(scanBusy)return;scanBusy=true;var wk=null,url=null,parsed=null;
   try{url=URL.createObjectURL(file)}catch(e){}
   scanUI={st:'busy',pct:0,msg:'Menyiapkan pembaca gambar\u2026'};paintScan();
-  loadTess().then(function(){return prep(file)}).then(function(cv){
-    scanUI.msg='Mengenali angka';tickScan();
-    return Tesseract.createWorker('eng',1,{logger:function(m){if(m.status==='recognizing text'){scanUI.pct=Math.round(m.progress*100);tickScan()}}})
-      .then(function(w){wk=w;return w.recognize(cv)});
-  }).then(function(r){
-    var p=parseLL(r.data.text);
-    if(!p){scanUI={st:'err',pct:0,msg:'Angka tidak kebaca. Coba screenshot yang lebih jelas atau isi manual.'};paintScan();return}
+  var base=new URL('ocr/',location.href).href;
+  withTimeout(loadTess(),30000,'load-script').then(function(){return prep(file)}).then(function(cv){
+    scanUI.msg='Memuat mesin OCR';tickScan();
+    return withTimeout(Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base+'core/',langPath:base+'lang/',gzip:true,
+      logger:function(m){if(m.status==='recognizing text'){scanUI.msg='Mengenali angka';scanUI.pct=Math.round(m.progress*100);tickScan()}}}),60000,'load-engine')
+    .then(function(w){wk=w;scanUI.msg='Mengenali angka';tickScan();return withTimeout(w.recognize(cv),90000,'ocr-timeout')})
+    .then(function(r){
+      parsed=parseLL(r.data.text);if(parsed)return;
+      scanUI.pct=0;scanUI.msg='Mencoba lagi dengan gambar asli';tickScan();
+      return withTimeout(wk.recognize(file),90000,'ocr-timeout').then(function(r2){parsed=parseLL(r2.data.text)});
+    });
+  }).then(function(){
+    if(!parsed){scanFail('Angka tidak kebaca. Coba screenshot yang lebih jelas atau isi manual.');return}
     scanUI={st:'idle',pct:0,msg:''};
     if(!document.getElementById('f-fare'))return;
     if(F.scanUrl){try{URL.revokeObjectURL(F.scanUrl)}catch(x){}}
-    F.fare=p.fare;F.comm=p.comm;F.scan=p;F.scanUrl=url;url=null;sheetDraw();vib(20);
-    toast('Terisi: argo '+rp(p.fare)+', potongan '+rp(p.comm));
+    F.fare=parsed.fare;F.comm=parsed.comm;F.scan=parsed;F.scanUrl=url;url=null;sheetDraw();vib(20);
+    toast('Terisi: argo '+rp(parsed.fare)+', potongan '+rp(parsed.comm));
   }).catch(function(e){
-    scanUI={st:'err',pct:0,msg:e&&e.message==='load'?'Scan butuh internet untuk pertama kali. Isi manual dulu atau coba lagi nanti.':'Gagal membaca gambar.'};paintScan();
+    try{console.error('scan gagal',e)}catch(x){}
+    scanFail('Pembaca gambar gagal jalan (kode: '+errCode(e)+').');
   }).then(function(){scanBusy=false;if(wk)try{wk.terminate()}catch(e){};if(url)try{URL.revokeObjectURL(url)}catch(e){}});
 }
 document.addEventListener('change',function(e){
@@ -735,7 +762,7 @@ document.addEventListener('click',function(e){
     case 'purge':S.trash=S.trash.filter(function(x){return x.entry.id!==id});save();render();toast('Dihapus permanen');break;
     case 'empty':dialog({title:'Kosongkan sampah?',text:S.trash.length+' catatan akan dihapus permanen dan tidak bisa dipulihkan.',yesLabel:'Kosongkan',danger:true,yes:function(){S.trash=[];save();render();toast('Sampah dikosongkan')}});break;
     case 'hist':openHist(id);break;
-    case 'copyh':var hs=S.history.filter(function(x){return x.id===id})[0];if(hs){closeLayer(true);copyText(summaryText(hs.entries,hs.settings,hs.startedAt))}break;
+    case 'copyh':var hs=S.history.filter(function(x){return x.id===id})[0];if(hs){closeLayer(true);copyText(summaryText(hs.entries,hs.settings,hs.startedAt,hs.endedAt))}break;
     case 'delh':closeLayer(true);dialog({title:'Hapus sesi ini?',text:'Sesi dan semua catatannya hilang dari Riwayat. Tidak bisa dipulihkan.',yesLabel:'Hapus sesi',danger:true,yes:function(){S.history=S.history.filter(function(x){return x.id!==id});save();render();toast('Sesi dihapus')}});break;
     case 'wipe':dialog({title:'Hapus semua data?',text:'Sesi aktif, riwayat, sampah, dan pengaturan kembali ke awal.',yesLabel:'Hapus semua',danger:true,yes:function(){S=JSON.parse(JSON.stringify(DEF));save();clearDraft();ui.tab='home';render();toast('Data dibersihkan')}});break;
     case 'carmode':S.settings.carMode=v;save();render();break;
@@ -760,6 +787,7 @@ document.addEventListener('input',function(e){
     var er=document.getElementById('e-'+eid);if(er)er.innerHTML='';
     var tv=document.getElementById('tipv');if(tv)tv.innerHTML=tipHTML();saveDraft();
   }else if(t.dataset.fnote!==undefined){F.note=t.value;saveDraft()}
+  else if(t.dataset.ftime!==undefined){F.time=t.value;F.timeTouched=true}
   else if(t.dataset.setmoney){
     var dd=t.value.replace(/\D/g,''),nn=dd?parseInt(dd,10):0;t.value=dd?grp(nn):'';S.settings[t.dataset.setmoney]=nn;save();
   }
@@ -784,7 +812,7 @@ render=function(){_render();
     if(last){var b=document.createElement('button');b.className='btn ghost block rip';b.style.marginTop='8px';b.innerHTML=ic('copy','sm')+'Copy to WhatsApp';b.addEventListener('click',function(){copyText(summaryText(S.session.entries,S.settings,S.session.startedAt))});last.appendChild(b)}
   }
 };
-setInterval(function(){var t=document.getElementById('dutyTime');if(t&&S.session)t.textContent='Mulai '+hm(S.session.startedAt)+' \u00B7 '+dur(S.session.startedAt,Date.now())},20000);
+setInterval(function(){var t=document.getElementById('dutyTime');if(t&&S.session)t.textContent=dutyLine(S.session)},20000);
 
 render();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
