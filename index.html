@@ -181,6 +181,29 @@ nav button[aria-current=page]{color:var(--acc2);background:var(--acc-soft)}
 .preview b{color:var(--fg)}
 input[type=range]{width:100%;accent-color:var(--acc);height:36px}
 
+/* scan screenshot: area unggah */
+.field>label.drop{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;min-height:80px;margin:0;padding:14px;font-size:16px;font-weight:400;letter-spacing:0;color:var(--fg);border:1.5px dashed var(--line);border-radius:var(--r-card);background:var(--bg);cursor:pointer;text-align:left;transition:border-color .2s,background .2s,transform .15s var(--ease)}
+.drop:active{transform:scale(.985)}
+@media (hover:hover){.field>label.drop:hover{border-color:var(--acc);background:var(--acc-soft)}}
+.field>label.drop.over{border-color:var(--acc);background:var(--acc-soft)}
+.drop .di{width:48px;height:48px;border-radius:12px;background:var(--acc-soft);color:var(--acc2);display:grid;place-items:center;flex:none;overflow:hidden}
+.drop .di img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.drop .dt{flex:1;min-width:0;display:block}
+.drop .dt>b{display:block;font-size:15px;font-weight:600;line-height:1.3}
+.drop .dt small{display:block;font-size:13px;color:var(--mute);margin-top:2px;line-height:1.4}
+.field>label.drop.busy{border-style:solid;border-color:var(--acc);pointer-events:none}
+.field>label.drop.ok{border-style:solid;border-color:var(--good);background:rgba(52,211,153,.08)}
+.drop.ok .di{background:rgba(52,211,153,.14);color:var(--good)}
+.field>label.drop.err{border-color:var(--bad)}
+.drop.err .di{background:rgba(248,113,113,.14);color:var(--bad)}
+.drop.err .dt small{color:var(--bad)}
+.bar{display:block;height:4px;border-radius:2px;background:var(--s2);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:2px;transition:width .2s}
+.spin{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--acc-soft);border-top-color:var(--acc);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.or{display:flex;align-items:center;gap:12px;margin:16px 0 -4px;color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.02em}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+
 /* toast */
 #toast{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;justify-content:center;pointer-events:none;padding:0 16px}
 .toast{pointer-events:auto;display:flex;align-items:center;gap:12px;background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;font-size:14px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:itemIn .3s var(--ease);max-width:100%}
@@ -474,6 +497,8 @@ if(S.session)pushTrap();
 var F=null;
 function openSheet(kind,entry){
   var s=S.settings;
+  if(F&&F.scanUrl){try{URL.revokeObjectURL(F.scanUrl)}catch(x){}}
+  scanUI={st:'idle',pct:0,msg:''};
   F=entry?{id:entry.id,at:entry.at,kind:entry.kind,editing:true,fare:entry.fare||0,recv:(entry.received!=null&&entry.received!==entry.fare)?entry.received:0,comm:entry.commission||0,pay:entry.pay||s.lastPay,type:entry.type||'fuel',amount:entry.amount||0,note:entry.note||''}
         :{kind:kind||'order',editing:false,fare:0,recv:0,comm:0,pay:s.lastPay,type:'fuel',amount:0,note:''};
   var dr=!entry&&readDraft();
@@ -492,7 +517,7 @@ function sheetDraw(){
   var h='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="grab"></div><div class="row sp"><h3 id="sh">'+(F.editing?'Ubah catatan':'Catat baru')+'</h3><button class="ibtn rip" data-act="close" aria-label="Tutup">'+ic('x')+'</button></div>';
   if(!F.editing)h+='<div class="seg" style="margin-top:12px" role="group" aria-label="Jenis catatan"><button class="rip" data-act="fkind" data-v="order" aria-pressed="'+(F.kind==='order')+'">Trip</button><button class="rip" data-act="fkind" data-v="expense" aria-pressed="'+(F.kind==='expense')+'">Biaya</button></div>';
   if(F.kind==='order'){
-    h+='<div class="field" style="margin-top:12px"><label class="btn ghost block rip" for="f-scan" style="cursor:pointer">'+ic('photo','sm')+'Scan screenshot Lalamove</label><input type="file" id="f-scan" accept="image/*" hidden><div id="scanst" class="hint" role="status" aria-live="polite"></div>'+scanRes()+'</div>';
+    h+=scanBox();
     h+='<div class="field"><label for="f-fare">Argo (angka di aplikasi)</label><div class="inp" id="w-fare"><span>Rp</span><input id="f-fare" data-money="fare" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(F.fare?grp(F.fare):'')+'" data-focus></div><div id="e-fare"></div></div>';
     h+='<div class="field"><label for="f-recv">Total dibayar customer</label><div class="inp" id="w-recv"><span>Rp</span><input id="f-recv" data-money="recv" inputmode="numeric" autocomplete="off" placeholder="Kosongkan kalau pas" value="'+(F.recv?grp(F.recv):'')+'"></div><div id="e-recv"></div><div class="chips" style="margin-top:8px"><button class="chip rip" data-act="ftip" data-v="0">Pas</button><button class="chip rip" data-act="ftip" data-v="5000">+5rb</button><button class="chip rip" data-act="ftip" data-v="10000">+10rb</button><button class="chip rip" data-act="ftip" data-v="20000">+20rb</button></div><div class="preview" id="tipv">'+tipHTML()+'</div></div>';
     h+='<div class="field"><div class="lab">Pembayaran</div><div class="chips"><button class="chip rip" data-act="fpay" data-v="cash" aria-pressed="'+(F.pay==='cash')+'">Cash</button><button class="chip rip" data-act="fpay" data-v="noncash" aria-pressed="'+(F.pay==='noncash')+'">Non-cash</button></div><p class="hint">'+(F.pay==='cash'?'Customer bayar tunai. Potongan diambil dari saldo wallet.':'Total dibayar dikurangi potongan masuk ke saldo wallet.')+'</p></div>';
@@ -595,11 +620,21 @@ function parseLL(text){
   }
   return best;
 }
-function scanRes(){
-  if(!F||!F.scan)return '';
-  return '<div class="preview" id="scanres"><b>\u2713 Cocok.</b> Argo \u2212 potongan = Pendapatan <b>'+rp(F.scan.income)+'</b> di screenshot. Tinggal isi total dibayar customer kalau ada tip.</div>';
+var scanUI={st:'idle',pct:0,msg:''};
+function scanBox(){
+  var st=scanUI.st,sc=F&&F.scan,cls='drop rip',ic_,ti,su,ex='';
+  if(st==='busy'){cls+=' busy';ic_='<span class="spin"></span>';ti='Membaca screenshot\u2026';su=scanUI.msg;ex='<span class="bar" role="progressbar" aria-label="Kemajuan membaca" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+scanUI.pct+'"><i id="scanfill" style="width:'+scanUI.pct+'%"></i></span>'}
+  else if(st==='err'){cls+=' err';ic_=ic('photo');ti='Belum berhasil dibaca';su=esc(scanUI.msg)+' Ketuk untuk coba lagi.'}
+  else if(sc){cls+=' ok';ic_=F.scanUrl?'<img src="'+F.scanUrl+'" alt="Screenshot yang dipindai">':ic('check');ti='Terisi dari screenshot';su='Cocok dengan Pendapatan <b>'+rp(sc.income)+'</b>. Ketuk untuk ganti.'}
+  else{ic_=ic('photo');ti='Scan screenshot Lalamove';su='Pilih screenshot layar Rincian. Argo dan potongan terisi otomatis.'}
+  return '<div class="field" id="scanbox" style="margin-top:12px" aria-live="polite"><label class="'+cls+'" for="f-scan" tabindex="0" role="button"><span class="di">'+ic_+'</span><span class="dt"><b>'+ti+'</b><small id="scansub">'+su+'</small>'+ex+'</span></label><input type="file" id="f-scan" accept="image/*" hidden>'+(sc&&st==='idle'?'':'<div class="or">atau isi manual</div>')+'</div>';
 }
-function setScan(msg,err){var el=document.getElementById('scanst');if(el){el.textContent=msg||'';el.style.color=err?'var(--bad)':''}}
+function paintScan(){var el=document.getElementById('scanbox');if(el)el.outerHTML=scanBox()}
+function tickScan(){
+  var f=document.getElementById('scanfill');if(f)f.style.width=scanUI.pct+'%';
+  var b=f&&f.parentNode;if(b)b.setAttribute('aria-valuenow',scanUI.pct);
+  var m=document.getElementById('scansub');if(m)m.textContent=scanUI.msg+(scanUI.pct?' '+scanUI.pct+'%':'');
+}
 var scanBusy=false,tessLoad=null;
 function loadTess(){
   if(window.Tesseract)return Promise.resolve();
@@ -629,25 +664,41 @@ function prep(file){return new Promise(function(res,rej){
   im.src=u;
 })}
 function scanShot(file){
-  if(scanBusy)return;scanBusy=true;var wk=null;
-  setScan('Menyiapkan pembaca gambar\u2026');
+  if(scanBusy)return;scanBusy=true;var wk=null,url=null;
+  try{url=URL.createObjectURL(file)}catch(e){}
+  scanUI={st:'busy',pct:0,msg:'Menyiapkan pembaca gambar\u2026'};paintScan();
   loadTess().then(function(){return prep(file)}).then(function(cv){
-    setScan('Membaca angka\u2026');
-    return Tesseract.createWorker('eng',1,{logger:function(m){if(m.status==='recognizing text')setScan('Membaca angka\u2026 '+Math.round(m.progress*100)+'%')}})
+    scanUI.msg='Mengenali angka';tickScan();
+    return Tesseract.createWorker('eng',1,{logger:function(m){if(m.status==='recognizing text'){scanUI.pct=Math.round(m.progress*100);tickScan()}}})
       .then(function(w){wk=w;return w.recognize(cv)});
   }).then(function(r){
     var p=parseLL(r.data.text);
-    if(!p){setScan('Angkanya tidak kebaca atau tidak cocok. Coba screenshot layar Rincian yang lebih jelas, atau isi manual.',true);return}
+    if(!p){scanUI={st:'err',pct:0,msg:'Angka tidak kebaca. Coba screenshot yang lebih jelas atau isi manual.'};paintScan();return}
+    scanUI={st:'idle',pct:0,msg:''};
     if(!document.getElementById('f-fare'))return;
-    F.fare=p.fare;F.comm=p.comm;F.scan=p;sheetDraw();vib(20);
+    if(F.scanUrl){try{URL.revokeObjectURL(F.scanUrl)}catch(x){}}
+    F.fare=p.fare;F.comm=p.comm;F.scan=p;F.scanUrl=url;url=null;sheetDraw();vib(20);
     toast('Terisi: argo '+rp(p.fare)+', potongan '+rp(p.comm));
   }).catch(function(e){
-    setScan(e&&e.message==='load'?'Scan butuh internet untuk pertama kali. Isi manual dulu, atau coba lagi nanti.':'Gagal membaca gambar. Coba lagi atau isi manual.',true);
-  }).then(function(){scanBusy=false;if(wk)try{wk.terminate()}catch(e){}});
+    scanUI={st:'err',pct:0,msg:e&&e.message==='load'?'Scan butuh internet untuk pertama kali. Isi manual dulu atau coba lagi nanti.':'Gagal membaca gambar.'};paintScan();
+  }).then(function(){scanBusy=false;if(wk)try{wk.terminate()}catch(e){};if(url)try{URL.revokeObjectURL(url)}catch(e){}});
 }
 document.addEventListener('change',function(e){
   var t=e.target;
   if(t&&t.id==='f-scan'&&t.files&&t.files[0]){var f=t.files[0];t.value='';scanShot(f)}
+});
+
+['dragenter','dragover'].forEach(function(ev){document.addEventListener(ev,function(e){var d=e.target.closest&&e.target.closest('.drop');if(d&&!scanBusy){e.preventDefault();d.classList.add('over')}})});
+document.addEventListener('dragleave',function(e){var d=e.target.closest&&e.target.closest('.drop');if(d)d.classList.remove('over')});
+document.addEventListener('drop',function(e){
+  var d=e.target.closest&&e.target.closest('.drop');if(!d)return;
+  e.preventDefault();d.classList.remove('over');
+  var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(f&&/^image\//.test(f.type))scanShot(f);
+});
+document.addEventListener('keydown',function(e){
+  var d=e.target.classList&&e.target.classList.contains('drop');
+  if(d&&(e.key==='Enter'||e.key===' ')){e.preventDefault();var i=document.getElementById('f-scan');if(i)i.click()}
 });
 
 /* ---------- events ---------- */
@@ -703,7 +754,7 @@ document.addEventListener('input',function(e){
   var t=e.target;
   if(t.dataset.money){
     var d=t.value.replace(/\D/g,'');var n=d?parseInt(d,10):0;t.value=d?grp(n):'';F[t.dataset.money]=n;
-    if(F.scan&&(t.dataset.money==='fare'||t.dataset.money==='comm')){F.scan=null;var sr=document.getElementById('scanres');if(sr)sr.remove()}
+    if(F.scan&&(t.dataset.money==='fare'||t.dataset.money==='comm')){F.scan=null;if(F.scanUrl){try{URL.revokeObjectURL(F.scanUrl)}catch(x){}F.scanUrl=null}scanUI={st:'idle',pct:0,msg:''};paintScan()}
     var w=t.closest('.inp');if(w)w.classList.remove('err');
     var eid={fare:'fare',recv:'recv',comm:'comm',amount:'amt'}[t.dataset.money];
     var er=document.getElementById('e-'+eid);if(er)er.innerHTML='';
