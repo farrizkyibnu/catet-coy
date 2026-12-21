@@ -1,5 +1,5 @@
 /* Service worker: app jalan offline. Naikkan VERSION kalau mau paksa update cache. */
-var VERSION='catetcoy-v3';
+var VERSION='catetcoy-v4';
 var SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 
 self.addEventListener('install',function(e){

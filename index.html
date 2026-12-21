@@ -730,7 +730,7 @@ var _render=render;
 render=function(){_render();
   if(ui.tab==='home'&&S.session&&S.session.entries.length){
     var cards=document.querySelectorAll('#app .card'),last=null;cards.forEach(function(c){if(c.querySelector('.result'))last=c});
-    if(last){var b=document.createElement('button');b.className='btn ghost block rip';b.style.marginTop='8px';b.innerHTML=ic('copy','sm')+'Salin ringkasan untuk WhatsApp';b.addEventListener('click',function(){copyText(summaryText(S.session.entries,S.settings,S.session.startedAt))});last.appendChild(b)}
+    if(last){var b=document.createElement('button');b.className='btn ghost block rip';b.style.marginTop='8px';b.innerHTML=ic('copy','sm')+'Copy to WhatsApp';b.addEventListener('click',function(){copyText(summaryText(S.session.entries,S.settings,S.session.startedAt))});last.appendChild(b)}
   }
 };
 setInterval(function(){var t=document.getElementById('dutyTime');if(t&&S.session)t.textContent='Mulai '+hm(S.session.startedAt)+' \u00B7 '+dur(S.session.startedAt,Date.now())},20000);
