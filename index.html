@@ -224,7 +224,8 @@ var P={
  copy:'M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184',
  moon:'M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z',
  arrows:'M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5',
- ticket:'M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 0 1 0 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 0 1 0-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375Z'
+ ticket:'M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 0 1 0 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 0 1 0-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375Z',
+ photo:'m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z'
 };
 function ic(n,c){var p=P[n];if(!Array.isArray(p))p=[p];return '<svg class="i '+(c||'')+'" viewBox="0 0 24 24" aria-hidden="true">'+p.map(function(d){return '<path d="'+d+'"/>'}).join('')+'</svg>'}
 
@@ -243,7 +244,7 @@ function vib(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- state ---------- */
-var DEF={settings:{owner:'Aku',partner:'Teman',ownerShare:50,lastPay:'cash'},session:null,history:[],trash:[]};
+var DEF={settings:{owner:'Aku',partner:'Teman',ownerShare:50,lastPay:'cash',carName:'Bokap',carMode:'pct',carPct:20,carFix:0},session:null,history:[],trash:[]};
 function norm(o){o.settings=Object.assign({},DEF.settings,o.settings||{});o.history=o.history||[];o.trash=o.trash||[];o.session=o.session||null;return o}
 function load(){try{var r=localStorage.getItem(KEY);if(r)return norm(JSON.parse(r))}catch(e){}return JSON.parse(JSON.stringify(DEF))}
 var S=load();
@@ -261,6 +262,13 @@ function readDraft(){try{var d=JSON.parse(localStorage.getItem(DKEY)||'null');re
 var ui={tab:'home',detail:false,newId:null,hist:null};
 
 /* ---------- calculation ---------- */
+/* Setoran pemilik mobil: persen atau nominal tetap, dipotong dari laba bersih sebelum dibagi.
+   Sesi lama (tanpa carMode) tidak kena potongan. */
+function carFee(net,set){
+  if(set.carMode==='fix')return Math.max(0,Math.round(set.carFix||0));
+  if(set.carMode==='pct')return Math.max(0,Math.round(net*(set.carPct||0)/100));
+  return 0;
+}
 function calc(entries,set){
   var argo=0,recvTotal=0,comm=0,opex=0,topup=0,cashIn=0,walletNoncash=0,cashComm=0,orders=0;
   entries.forEach(function(e){
@@ -274,12 +282,12 @@ function calc(entries,set){
     }
   });
   var tips=recvTotal-argo;
-  var net=recvTotal-comm-opex;
+  var net=recvTotal-comm-opex,car=carFee(net,set),after=net-car;
   var wallet=topup+walletNoncash-cashComm;
   var holdO=cashIn+wallet-topup-opex;
-  var shO=Math.round(net*set.ownerShare/100),shP=net-shO;
+  var shO=Math.round(after*set.ownerShare/100),shP=after-shO;
   var d=0-shP; /* semua cash dipegang pemilik: d>0 teman transfer ke pemilik, d<0 pemilik transfer ke teman */
-  return {orders:orders,argo:argo,tips:tips,gross:recvTotal,comm:comm,opex:opex,topup:topup,net:net,wallet:wallet,cash:cashIn,holdO:holdO,shO:shO,shP:shP,d:d};
+  return {orders:orders,argo:argo,tips:tips,gross:recvTotal,comm:comm,opex:opex,topup:topup,net:net,car:car,after:after,wallet:wallet,cash:cashIn,holdO:holdO,shO:shO,shP:shP,d:d};
 }
 
 /* ---------- number animation ---------- */
@@ -330,10 +338,12 @@ function summaryCard(entries,set,key,live){
 }
 function settleCard(c,set,key,showDetail){
   var o=esc(set.owner),p=esc(set.partner),h='<div class="card"><div class="row sp"><b style="font-size:16px">Bagi hasil</b><span class="muted small">'+c.orders+' trip</span></div>';
-  h+='<dl style="margin-top:8px"><div class="r"><dt>'+o+' ('+set.ownerShare+'%)</dt><dd>'+num(key+'so',c.shO)+'</dd></div><div class="r"><dt>'+p+' ('+(100-set.ownerShare)+'%)</dt><dd>'+num(key+'sp',c.shP)+'</dd></div></dl>';
+  var cn=esc(set.carName||'Bokap'),carLbl=set.carMode==='fix'?'nominal':(set.carPct||0)+'%';
+  h+='<dl style="margin-top:8px">'+(c.car>0?'<div class="r"><dt>Setoran '+cn+' ('+carLbl+')</dt><dd class="neg">'+num(key+'sk',-c.car)+'</dd></div><div class="r"><dt>Sisa dibagi</dt><dd>'+num(key+'sa',c.after)+'</dd></div>':'')+'<div class="r"><dt>'+o+' ('+set.ownerShare+'%)</dt><dd>'+num(key+'so',c.shO)+'</dd></div><div class="r"><dt>'+p+' ('+(100-set.ownerShare)+'%)</dt><dd>'+num(key+'sp',c.shP)+'</dd></div></dl>';
   if(Math.abs(c.d)<1)h+='<div class="result ok">'+ic('check')+'<span>Sudah pas. Tidak ada yang perlu transfer.</span></div>';
   else if(c.d>0)h+='<div class="result">'+ic('arrows')+'<span>'+p+' transfer ke '+o+' sebesar <span class="num">'+rp(c.d)+'</span></span></div>';
   else h+='<div class="result">'+ic('arrows')+'<span>'+o+' transfer ke '+p+' sebesar <span class="num">'+rp(-c.d)+'</span></span></div>';
+  if(c.car>0)h+='<div class="result">'+ic('arrows')+'<span>'+o+' setor ke '+cn+' sebesar <span class="num">'+rp(c.car)+'</span></span></div>';
   if(showDetail!==null){
     h+='<button class="link rip" data-act="detail">'+(showDetail?'Tutup rincian':'Lihat rincian')+'</button>';
     if(showDetail){h+='<dl><div class="r"><dt>Cash diterima</dt><dd class="num">'+rp(c.cash)+'</dd></div><div class="r"><dt>Top up wallet</dt><dd class="num">'+rp(c.topup)+'</dd></div><div class="r"><dt>Biaya ditalangi '+o+'</dt><dd class="num">'+rp(c.opex)+'</dd></div><div class="r"><dt>Uang di tangan '+o+'</dt><dd class="num">'+rp(c.holdO)+'</dd></div></dl><p class="hint">Dihitung dengan anggapan semua cash dan akun aplikasi dipegang '+o+'. Tip ikut dibagi.</p>'}
@@ -375,13 +385,22 @@ function viewTrash(){
   });
   return h+'</div></div>';
 }
+function carCard(){
+  var s=S.settings,cm=s.carMode==='fix'?'fix':'pct';
+  var h='<div class="card"><b style="font-size:16px">Setoran pemilik mobil</b>'+
+  '<div class="field"><label for="s-car">Nama pemilik mobil</label><div class="inp"><input class="txt" id="s-car" data-set="carName" value="'+esc(s.carName)+'" maxlength="20" autocomplete="off"></div></div>'+
+  '<div class="field"><div class="lab">Cara hitung</div><div class="seg" role="group" aria-label="Cara hitung setoran"><button class="rip" data-act="carmode" data-v="pct" aria-pressed="'+(cm==='pct')+'">Persen</button><button class="rip" data-act="carmode" data-v="fix" aria-pressed="'+(cm==='fix')+'">Nominal</button></div></div>';
+  if(cm==='pct')h+='<div class="field"><div class="row sp"><label for="s-carpct" style="font-weight:600">Persentase</label><span class="muted small num" id="carv">'+(s.carPct||0)+'%</span></div><input type="range" id="s-carpct" data-set="carPct" min="0" max="50" step="1" value="'+(s.carPct||0)+'"><p class="hint">Diambil dari laba bersih, setelah komisi dan biaya, sebelum dibagi. Geser ke 0% kalau tidak ada setoran.</p></div>';
+  else h+='<div class="field"><label for="s-carfix">Nominal setoran per sesi</label><div class="inp"><span>Rp</span><input id="s-carfix" data-setmoney="carFix" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(s.carFix?grp(s.carFix):'')+'"></div><p class="hint">Dipotong tetap dari laba bersih tiap sesi On Duty. Kosongkan kalau tidak ada setoran.</p></div>';
+  return h+'</div>';
+}
 function viewSet(){
   var s=S.settings;
   return '<div class="view"><h2>Pengaturan</h2><div class="card">'+
-  '<div class="field" style="margin-top:0"><label for="s-owner">Nama pemilik mobil</label><div class="inp"><input class="txt" id="s-owner" data-set="owner" value="'+esc(s.owner)+'" maxlength="20" autocomplete="off"></div></div>'+
+  '<div class="field" style="margin-top:0"><label for="s-owner">Nama kamu</label><div class="inp"><input class="txt" id="s-owner" data-set="owner" value="'+esc(s.owner)+'" maxlength="20" autocomplete="off"></div></div>'+
   '<div class="field"><label for="s-partner">Nama teman</label><div class="inp"><input class="txt" id="s-partner" data-set="partner" value="'+esc(s.partner)+'" maxlength="20" autocomplete="off"></div></div></div>'+
-  '<div class="card"><div class="row sp"><label for="s-sh" style="font-weight:600">Porsi bagi hasil</label><span class="muted small num" id="shv">'+esc(s.owner)+' '+s.ownerShare+'% \u00B7 '+esc(s.partner)+' '+(100-s.ownerShare)+'%</span></div><input type="range" id="s-sh" data-set="ownerShare" min="0" max="100" step="5" value="'+s.ownerShare+'"><p class="hint">Dihitung dari laba bersih, setelah komisi dan biaya.</p></div>'+
-  '<div class="card"><p class="muted small" style="margin:0 0 12px">Semua catatan tersimpan otomatis di HP ini setiap ada perubahan, termasuk isian yang belum disimpan. Di HP teman, datanya terpisah. Pakai tombol salin ringkasan untuk kirim hasil ke WhatsApp.</p><div class="chips" style="margin-bottom:12px"><button class="btn sec rip" data-act="bk">'+ic('copy','sm')+'Salin cadangan</button><button class="btn sec rip" data-act="rs">'+ic('undo','sm')+'Pulihkan</button></div><button class="btn dng block rip" data-act="wipe">'+ic('trash','sm')+'Hapus semua data</button></div></div>';
+  '<div class="card"><div class="row sp"><label for="s-sh" style="font-weight:600">Porsi bagi hasil</label><span class="muted small num" id="shv">'+esc(s.owner)+' '+s.ownerShare+'% \u00B7 '+esc(s.partner)+' '+(100-s.ownerShare)+'%</span></div><input type="range" id="s-sh" data-set="ownerShare" min="0" max="100" step="5" value="'+s.ownerShare+'"><p class="hint">Dihitung dari sisa laba setelah komisi, biaya, dan setoran pemilik mobil.</p></div>'+
+  carCard()+'<div class="card"><p class="muted small" style="margin:0 0 12px">Semua catatan tersimpan otomatis di HP ini setiap ada perubahan, termasuk isian yang belum disimpan. Di HP teman, datanya terpisah. Pakai tombol salin ringkasan untuk kirim hasil ke WhatsApp.</p><div class="chips" style="margin-bottom:12px"><button class="btn sec rip" data-act="bk">'+ic('copy','sm')+'Salin cadangan</button><button class="btn sec rip" data-act="rs">'+ic('undo','sm')+'Pulihkan</button></div><button class="btn dng block rip" data-act="wipe">'+ic('trash','sm')+'Hapus semua data</button></div></div>';
 }
 
 /* ---------- render ---------- */
@@ -473,6 +492,7 @@ function sheetDraw(){
   var h='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="grab"></div><div class="row sp"><h3 id="sh">'+(F.editing?'Ubah catatan':'Catat baru')+'</h3><button class="ibtn rip" data-act="close" aria-label="Tutup">'+ic('x')+'</button></div>';
   if(!F.editing)h+='<div class="seg" style="margin-top:12px" role="group" aria-label="Jenis catatan"><button class="rip" data-act="fkind" data-v="order" aria-pressed="'+(F.kind==='order')+'">Trip</button><button class="rip" data-act="fkind" data-v="expense" aria-pressed="'+(F.kind==='expense')+'">Biaya</button></div>';
   if(F.kind==='order'){
+    h+='<div class="field" style="margin-top:12px"><label class="btn ghost block rip" for="f-scan" style="cursor:pointer">'+ic('photo','sm')+'Scan screenshot Lalamove</label><input type="file" id="f-scan" accept="image/*" hidden><div id="scanst" class="hint" role="status" aria-live="polite"></div>'+scanRes()+'</div>';
     h+='<div class="field"><label for="f-fare">Argo (angka di aplikasi)</label><div class="inp" id="w-fare"><span>Rp</span><input id="f-fare" data-money="fare" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(F.fare?grp(F.fare):'')+'" data-focus></div><div id="e-fare"></div></div>';
     h+='<div class="field"><label for="f-recv">Total dibayar customer</label><div class="inp" id="w-recv"><span>Rp</span><input id="f-recv" data-money="recv" inputmode="numeric" autocomplete="off" placeholder="Kosongkan kalau pas" value="'+(F.recv?grp(F.recv):'')+'"></div><div id="e-recv"></div><div class="chips" style="margin-top:8px"><button class="chip rip" data-act="ftip" data-v="0">Pas</button><button class="chip rip" data-act="ftip" data-v="5000">+5rb</button><button class="chip rip" data-act="ftip" data-v="10000">+10rb</button><button class="chip rip" data-act="ftip" data-v="20000">+20rb</button></div><div class="preview" id="tipv">'+tipHTML()+'</div></div>';
     h+='<div class="field"><div class="lab">Pembayaran</div><div class="chips"><button class="chip rip" data-act="fpay" data-v="cash" aria-pressed="'+(F.pay==='cash')+'">Cash</button><button class="chip rip" data-act="fpay" data-v="noncash" aria-pressed="'+(F.pay==='noncash')+'">Non-cash</button></div><p class="hint">'+(F.pay==='cash'?'Customer bayar tunai. Potongan diambil dari saldo wallet.':'Total dibayar dikurangi potongan masuk ke saldo wallet.')+'</p></div>';
@@ -533,9 +553,10 @@ function restore(id,quiet){
   if(!quiet)toast('Dipulihkan ke sesi ini');else toast('Dikembalikan');
 }
 function summaryText(entries,set,start){
-  var c=calc(entries,set),o=set.owner,p=set.partner;
-  var t='Ringkasan angkut '+dmy(start)+'\nTrip: '+c.orders+'\nArgo: '+rp(c.argo)+'\nTip: '+rp(c.tips)+'\nPotongan aplikasi: '+rp(-c.comm)+'\nBiaya operasional: '+rp(-c.opex)+'\nLaba bersih: '+rp(c.net)+'\n\nBagi hasil\n'+o+' '+set.ownerShare+'%: '+rp(c.shO)+'\n'+p+' '+(100-set.ownerShare)+'%: '+rp(c.shP)+'\n\n';
+  var c=calc(entries,set),o=set.owner,p=set.partner,cn=set.carName||'Bokap';
+  var t='Ringkasan angkut '+dmy(start)+'\nTrip: '+c.orders+'\nArgo: '+rp(c.argo)+'\nTip: '+rp(c.tips)+'\nPotongan aplikasi: '+rp(-c.comm)+'\nBiaya operasional: '+rp(-c.opex)+'\nLaba bersih: '+rp(c.net)+(c.car>0?'\nSetoran '+cn+': '+rp(-c.car)+'\nSisa dibagi: '+rp(c.after):'')+'\n\nBagi hasil\n'+o+' '+set.ownerShare+'%: '+rp(c.shO)+'\n'+p+' '+(100-set.ownerShare)+'%: '+rp(c.shP)+'\n\n';
   t+=Math.abs(c.d)<1?'Sudah pas, tidak ada transfer.':(c.d>0?p+' transfer ke '+o+' '+rp(c.d):o+' transfer ke '+p+' '+rp(-c.d));
+  if(c.car>0)t+='\n'+o+' setor ke '+cn+' '+rp(c.car);
   return t;
 }
 
@@ -552,6 +573,82 @@ function openHist(id){
   var h='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="grab"></div><div class="row sp"><h3 id="sh">'+dmy(s.startedAt)+' \u00B7 '+dur(s.startedAt,s.endedAt)+'</h3><button class="ibtn rip" data-act="close" aria-label="Tutup" data-focus>'+ic('x')+'</button></div><div style="margin-top:12px">'+sm.html+settleCard(sm.c,s.settings,'d',null)+'<div class="list" style="margin-bottom:16px">'+es.map(function(e){return entryRow(e,true)}).join('')+'</div><div class="chips"><button class="btn sec rip" data-act="copyh" data-id="'+id+'">'+ic('copy','sm')+'Salin ringkasan</button><button class="btn dng rip" data-act="delh" data-id="'+id+'">'+ic('trash','sm')+'Hapus sesi</button></div></div></div>';
   openLayer(h,false);animateNums();
 }
+
+/* ---------- scan screenshot Lalamove (OCR jalan di HP, gratis) ---------- */
+/* Angka dicocokkan dengan rumus: Penyelesaian dengan pelanggan - Pengurangan = Pendapatan.
+   Dibaca dari angkanya saja, bukan dari label, jadi tidak tergantung tata letak layar. */
+function amts(text){
+  var out=[],m,re=/R[pP]\s?(\d{1,3}(?:[.,]\d{3})+|\d+)/g;
+  while((m=re.exec(text)))out.push(parseInt(m[1].replace(/[.,]/g,''),10));
+  if(out.length<3){out=[];re=/(\d{1,3}(?:[.,]\d{3})+)/g;while((m=re.exec(text)))out.push(parseInt(m[1].replace(/[.,]/g,''),10))}
+  return out.filter(function(v){return v>=1000});
+}
+function isSum(a,j){for(var x=0;x<a.length;x++)for(var y=x+1;y<a.length;y++){if(x!==j&&y!==j&&a[x]+a[y]===a[j])return true}return false}
+function parseLL(text){
+  var a=amts(text),best=null,bs=-1,mx=a.length?Math.max.apply(null,a):0;
+  for(var i=0;i<a.length;i++)for(var j=0;j<a.length;j++){
+    if(i===j||a[j]>=a[i])continue;
+    var c=a[i]-a[j],k=a.lastIndexOf(c);
+    if(k<0||k===i||k===j)continue;
+    var sc=(a[i]===mx?4:0)+(isSum(a,j)?3:0)+(k===a.length-1?2:0)+(i<j&&j<k?1:0); /* argo = angka terbesar; pengurangan = komisi + PPN */
+    if(sc>bs){bs=sc;best={fare:a[i],comm:a[j],income:c}}
+  }
+  return best;
+}
+function scanRes(){
+  if(!F||!F.scan)return '';
+  return '<div class="preview" id="scanres"><b>\u2713 Cocok.</b> Argo \u2212 potongan = Pendapatan <b>'+rp(F.scan.income)+'</b> di screenshot. Tinggal isi total dibayar customer kalau ada tip.</div>';
+}
+function setScan(msg,err){var el=document.getElementById('scanst');if(el){el.textContent=msg||'';el.style.color=err?'var(--bad)':''}}
+var scanBusy=false,tessLoad=null;
+function loadTess(){
+  if(window.Tesseract)return Promise.resolve();
+  if(tessLoad)return tessLoad;
+  tessLoad=new Promise(function(res,rej){
+    var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    sc.onload=res;sc.onerror=function(){tessLoad=null;rej(new Error('load'))};document.head.appendChild(sc);
+  });
+  return tessLoad;
+}
+function prep(file){return new Promise(function(res,rej){
+  var u=URL.createObjectURL(file),im=new Image();
+  im.onload=function(){
+    var sc=Math.max(1,Math.min(3,1400/im.width)),c=document.createElement('canvas');
+    c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
+    var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(u);
+    try{
+      var id=x.getImageData(0,0,c.width,c.height),d=id.data,sum=0,n=d.length/4,i;
+      for(i=0;i<d.length;i+=4){var g=d[i]*.3+d[i+1]*.59+d[i+2]*.11;d[i]=d[i+1]=d[i+2]=g;sum+=g}
+      if(sum/n<110)for(i=0;i<d.length;i+=4){d[i]=d[i+1]=d[i+2]=255-d[i]} /* layar gelap dibalik jadi terang */
+      x.putImageData(id,0,0);
+    }catch(e){}
+    res(c);
+  };
+  im.onerror=function(){URL.revokeObjectURL(u);rej(new Error('img'))};
+  im.src=u;
+})}
+function scanShot(file){
+  if(scanBusy)return;scanBusy=true;var wk=null;
+  setScan('Menyiapkan pembaca gambar\u2026');
+  loadTess().then(function(){return prep(file)}).then(function(cv){
+    setScan('Membaca angka\u2026');
+    return Tesseract.createWorker('eng',1,{logger:function(m){if(m.status==='recognizing text')setScan('Membaca angka\u2026 '+Math.round(m.progress*100)+'%')}})
+      .then(function(w){wk=w;return w.recognize(cv)});
+  }).then(function(r){
+    var p=parseLL(r.data.text);
+    if(!p){setScan('Angkanya tidak kebaca atau tidak cocok. Coba screenshot layar Rincian yang lebih jelas, atau isi manual.',true);return}
+    if(!document.getElementById('f-fare'))return;
+    F.fare=p.fare;F.comm=p.comm;F.scan=p;sheetDraw();vib(20);
+    toast('Terisi: argo '+rp(p.fare)+', potongan '+rp(p.comm));
+  }).catch(function(e){
+    setScan(e&&e.message==='load'?'Scan butuh internet untuk pertama kali. Isi manual dulu, atau coba lagi nanti.':'Gagal membaca gambar. Coba lagi atau isi manual.',true);
+  }).then(function(){scanBusy=false;if(wk)try{wk.terminate()}catch(e){}});
+}
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t&&t.id==='f-scan'&&t.files&&t.files[0]){var f=t.files[0];t.value='';scanShot(f)}
+});
 
 /* ---------- events ---------- */
 document.addEventListener('pointerdown',function(e){
@@ -590,6 +687,7 @@ document.addEventListener('click',function(e){
     case 'copyh':var hs=S.history.filter(function(x){return x.id===id})[0];if(hs){closeLayer(true);copyText(summaryText(hs.entries,hs.settings,hs.startedAt))}break;
     case 'delh':closeLayer(true);dialog({title:'Hapus sesi ini?',text:'Sesi dan semua catatannya hilang dari Riwayat. Tidak bisa dipulihkan.',yesLabel:'Hapus sesi',danger:true,yes:function(){S.history=S.history.filter(function(x){return x.id!==id});save();render();toast('Sesi dihapus')}});break;
     case 'wipe':dialog({title:'Hapus semua data?',text:'Sesi aktif, riwayat, sampah, dan pengaturan kembali ke awal.',yesLabel:'Hapus semua',danger:true,yes:function(){S=JSON.parse(JSON.stringify(DEF));save();clearDraft();ui.tab='home';render();toast('Data dibersihkan')}});break;
+    case 'carmode':S.settings.carMode=v;save();render();break;
     case 'bk':copyText(JSON.stringify(S),'Cadangan disalin. Simpan di Catatan atau WhatsApp.','Salin cadangan');break;
     case 'rs':dialog({title:'Pulihkan dari cadangan',html:'<p>Tempel teks cadangan di bawah. Data di HP ini akan diganti.</p><textarea id="rsv" placeholder="Tempel cadangan di sini"></textarea>',yesLabel:'Pulihkan',danger:true,yes:function(){
       var ta=document.getElementById('rsv'),o;
@@ -605,14 +703,20 @@ document.addEventListener('input',function(e){
   var t=e.target;
   if(t.dataset.money){
     var d=t.value.replace(/\D/g,'');var n=d?parseInt(d,10):0;t.value=d?grp(n):'';F[t.dataset.money]=n;
+    if(F.scan&&(t.dataset.money==='fare'||t.dataset.money==='comm')){F.scan=null;var sr=document.getElementById('scanres');if(sr)sr.remove()}
     var w=t.closest('.inp');if(w)w.classList.remove('err');
     var eid={fare:'fare',recv:'recv',comm:'comm',amount:'amt'}[t.dataset.money];
     var er=document.getElementById('e-'+eid);if(er)er.innerHTML='';
     var tv=document.getElementById('tipv');if(tv)tv.innerHTML=tipHTML();saveDraft();
   }else if(t.dataset.fnote!==undefined){F.note=t.value;saveDraft()}
+  else if(t.dataset.setmoney){
+    var dd=t.value.replace(/\D/g,''),nn=dd?parseInt(dd,10):0;t.value=dd?grp(nn):'';S.settings[t.dataset.setmoney]=nn;save();
+  }
   else if(t.dataset.set){
     var k=t.dataset.set,s=S.settings;
     if(k==='owner'||k==='partner')s[k]=t.value.trim()||(k==='owner'?'Aku':'Teman');
+    else if(k==='carName')s.carName=t.value.trim()||'Bokap';
+    else if(k==='carPct'){s.carPct=+t.value;var cv=document.getElementById('carv');if(cv)cv.textContent=s.carPct+'%'}
     else if(k==='ownerShare'){s.ownerShare=+t.value}
     var sv=document.getElementById('shv');if(sv)sv.textContent=s.owner+' '+s.ownerShare+'% \u00B7 '+s.partner+' '+(100-s.ownerShare)+'%';
     save();
@@ -634,7 +738,7 @@ setInterval(function(){var t=document.getElementById('dutyTime');if(t&&S.session
 render();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if(S.session&&readDraft())openSheet('order');
-window.__calc=calc;
+window.__calc=calc;window.__parseLL=parseLL;
 })();
 </script>
 <script>
