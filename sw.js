@@ -1,6 +1,6 @@
 /* Service worker: app jalan offline. Naikkan VERSION kalau mau paksa update cache. */
-var VERSION='catetcoy-v6';
-var SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+var VERSION='catetcoy-v7';
+var SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./fonts/plus-jakarta-sans-latin-wght-normal.woff2'];
 
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(VERSION).then(function(c){return c.addAll(SHELL)}).then(function(){return self.skipWaiting()}));
